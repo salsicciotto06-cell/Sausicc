@@ -199,6 +199,70 @@ async function registerSlashCommands() {
         }
       ],
       default_member_permissions: '8' // Administrator
+    },
+    {
+      name: 'delroles',
+      description: 'Elimina ruoli specificati tramite ID',
+      options: [
+        {
+          name: 'roleids',
+          description: 'ID dei ruoli da eliminare (separati da virgola)',
+          type: 3, // STRING
+          required: true
+        }
+      ],
+      default_member_permissions: '268435456' // ManageRoles
+    },
+    {
+      name: 'giverole',
+      description: 'Assegna un ruolo ad un utente',
+      options: [
+        {
+          name: 'utente',
+          description: 'Utente a cui assegnare il ruolo',
+          type: 6, // USER
+          required: true
+        },
+        {
+          name: 'ruolo',
+          description: 'Ruolo da assegnare',
+          type: 8, // ROLE
+          required: true
+        }
+      ],
+      default_member_permissions: '268435456' // ManageRoles
+    },
+    {
+      name: 'giveroleall',
+      description: 'Assegna un ruolo a tutti i membri del server',
+      options: [
+        {
+          name: 'ruolo',
+          description: 'Ruolo da assegnare a tutti',
+          type: 8, // ROLE
+          required: true
+        }
+      ],
+      default_member_permissions: '268435456' // ManageRoles
+    },
+    {
+      name: 'rolecr',
+      description: 'Crea un nuovo ruolo con colore specifico',
+      options: [
+        {
+          name: 'colore',
+          description: 'Colore in formato esadecimale (es: #FF0000)',
+          type: 3, // STRING
+          required: true
+        },
+        {
+          name: 'nome',
+          description: 'Nome del nuovo ruolo',
+          type: 3, // STRING
+          required: true
+        }
+      ],
+      default_member_permissions: '268435456' // ManageRoles
     }
   ];
 
