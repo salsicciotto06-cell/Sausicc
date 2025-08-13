@@ -20,14 +20,16 @@ module.exports = {
         const userId = interaction.user.id;
         const userName = interaction.user.username;
         
-        // Controlla se l'utente ha già un ticket aperto
+        // Controlla se l'utente ha già un ticket aperto (controlla tutti i canali che iniziano con ticket-)
         const existingTicket = interaction.guild.channels.cache.find(
-          channel => channel.name === `ticket-${userName}` && channel.type === ChannelType.GuildText
+          channel => channel.name.startsWith('ticket-') && 
+                    channel.topic && channel.topic.includes(userId) &&
+                    channel.type === ChannelType.GuildText
         );
 
         if (existingTicket) {
           return await interaction.reply({
-            content: `❌ Hai già un ticket aperto: <#${existingTicket.id}>`,
+            content: `❌ Hai già un ticket aperto: <#${existingTicket.id}>\n\n📋 Puoi avere solo **1 ticket attivo** alla volta.`,
             ephemeral: true
           });
         }
@@ -66,14 +68,29 @@ module.exports = {
           }
         }
 
-        // Crea il canale ticket
-        const categoryId = staffConfig.ticketCategoryId || null;
-        const category = categoryId ? interaction.guild.channels.cache.get(categoryId) : null;
+        // Verifica che la categoria esista
+        const categoryId = staffConfig.ticketCategoryId;
+        if (!categoryId) {
+          return await interaction.reply({
+            content: '❌ Categoria ticket non configurata! Contatta un amministratore.',
+            ephemeral: true
+          });
+        }
 
+        const category = interaction.guild.channels.cache.get(categoryId);
+        if (!category) {
+          return await interaction.reply({
+            content: '❌ Categoria ticket non trovata! Contatta un amministratore.',
+            ephemeral: true
+          });
+        }
+
+        // Crea il canale ticket
         const ticketChannel = await interaction.guild.channels.create({
           name: `ticket-${userName}`,
           type: ChannelType.GuildText,
           parent: category,
+          topic: `Ticket di ${userName} (ID: ${userId}) - Creato il ${new Date().toLocaleString('it-IT')}`,
           permissionOverwrites: permissionOverwrites
         });
 
