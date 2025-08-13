@@ -16,6 +16,26 @@ module.exports = {
         return await customizeCommand.execute(interaction, client);
       }
       
+      if (interaction.commandName === 'delroles') {
+        const delrolesCommand = require('../commands/delroles');
+        return await delrolesCommand.execute(interaction, client);
+      }
+      
+      if (interaction.commandName === 'giverole') {
+        const giveroleCommand = require('../commands/giverole');
+        return await giveroleCommand.execute(interaction, client);
+      }
+      
+      if (interaction.commandName === 'giveroleall') {
+        const giveroleallCommand = require('../commands/giveroleall');
+        return await giveroleallCommand.execute(interaction, client);
+      }
+      
+      if (interaction.commandName === 'rolecr') {
+        const rolecrCommand = require('../commands/rolecr');
+        return await rolecrCommand.execute(interaction, client);
+      }
+      
       if (!command) return;
 
       try {

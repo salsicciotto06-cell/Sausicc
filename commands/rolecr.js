@@ -1,31 +1,51 @@
+
+const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
+
 module.exports = {
   name: 'rolecr',
   description: 'Crea un nuovo ruolo con colore specifico',
   
-  async execute(message, args, client) {
-    if (args.length < 2) {
-      return message.reply('❌ Usa: `!rolecr #codicecolore nome ruolo`');
+  data: new SlashCommandBuilder()
+    .setName('rolecr')
+    .setDescription('Crea un nuovo ruolo con colore specifico')
+    .addStringOption(option =>
+      option.setName('colore')
+        .setDescription('Colore in formato esadecimale (es: #FF0000)')
+        .setRequired(true))
+    .addStringOption(option =>
+      option.setName('nome')
+        .setDescription('Nome del nuovo ruolo')
+        .setRequired(true))
+    .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageRoles),
+
+  async execute(interaction, client) {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+      return interaction.reply({ content: '❌ Non hai il permesso per creare ruoli.', ephemeral: true });
     }
 
-    const colore = args[0];
-    const nomeRuolo = args.slice(1).join(' ');
+    let colore = interaction.options.getString('colore');
+    const nomeRuolo = interaction.options.getString('nome');
 
     // Validate hex color format
-    if (!/^#([0-9A-F]{6})$/i.test(colore)) {
-      return message.reply('❌ Il colore deve essere in formato esadecimale, es: #FF0000');
+    if (!colore.startsWith('#')) colore = `#${colore}`;
+    if (!/^#[0-9A-F]{6}$/i.test(colore)) {
+      return interaction.reply({ 
+        content: '❌ Il colore deve essere in formato esadecimale, es: #FF0000', 
+        ephemeral: true 
+      });
     }
 
     try {
-      const nuovoRuolo = await message.guild.roles.create({
+      const nuovoRuolo = await interaction.guild.roles.create({
         name: nomeRuolo,
         color: colore,
-        reason: `Ruolo creato da ${message.author.tag} con comando !rolecr`
+        reason: `Ruolo creato da ${interaction.user.tag} con comando slash /rolecr`
       });
 
-      message.channel.send(`✅ Ruolo creato: <@&${nuovoRuolo.id}> con colore ${colore}`);
+      await interaction.reply(`✅ Ruolo creato: <@&${nuovoRuolo.id}> con colore ${colore}`);
     } catch (error) {
       console.error(error);
-      message.reply('❌ Errore durante la creazione del ruolo.');
+      await interaction.reply({ content: '❌ Errore durante la creazione del ruolo.', ephemeral: true });
     }
   }
 };

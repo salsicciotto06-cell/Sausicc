@@ -1,33 +1,47 @@
-const { PermissionsBitField } = require('discord.js');
+
+const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
 
 module.exports = {
   name: 'giveroleall',
   description: 'Assegna un ruolo a tutti i membri del server',
   
-  async execute(message, args, client) {
-    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
-      return message.reply('❌ Non hai il permesso per assegnare ruoli.');
+  data: new SlashCommandBuilder()
+    .setName('giveroleall')
+    .setDescription('Assegna un ruolo a tutti i membri del server')
+    .addRoleOption(option =>
+      option.setName('ruolo')
+        .setDescription('Ruolo da assegnare a tutti')
+        .setRequired(true))
+    .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageRoles),
+
+  async execute(interaction, client) {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+      return interaction.reply({ content: '❌ Non hai il permesso per assegnare ruoli.', ephemeral: true });
     }
 
-    const ruolo = message.mentions.roles.first();
-    if (!ruolo) {
-      return message.reply('❌ Uso: `!giveroleall @ruolo`');
-    }
+    const ruolo = interaction.options.getRole('ruolo');
+    
+    await interaction.deferReply();
+    
+    try {
+      const membri = await interaction.guild.members.fetch();
+      let assegnati = 0;
 
-    const membri = await message.guild.members.fetch();
-    let assegnati = 0;
-
-    for (const membro of membri.values()) {
-      if (!membro.roles.cache.has(ruolo.id)) {
-        try {
-          await membro.roles.add(ruolo);
-          assegnati++;
-        } catch (err) {
-          console.error(`Errore con ${membro.user.username}:`, err);
+      for (const membro of membri.values()) {
+        if (!membro.roles.cache.has(ruolo.id) && !membro.user.bot) {
+          try {
+            await membro.roles.add(ruolo);
+            assegnati++;
+          } catch (err) {
+            console.error(`Errore con ${membro.user.username}:`, err);
+          }
         }
       }
-    }
 
-    message.reply(`✅ Ruolo ${ruolo.name} assegnato a ${assegnati} membri.`);
+      await interaction.followUp(`✅ Ruolo ${ruolo.name} assegnato a ${assegnati} membri.`);
+    } catch (error) {
+      console.error('Errore in giveroleall:', error);
+      await interaction.followUp({ content: '❌ Errore durante l\'assegnazione del ruolo.', ephemeral: true });
+    }
   }
 };
