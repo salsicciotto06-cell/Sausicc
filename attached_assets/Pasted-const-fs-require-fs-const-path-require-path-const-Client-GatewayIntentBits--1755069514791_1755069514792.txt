@@ -1,0 +1,381 @@
+const fs = require('fs');
+const path = require('path');
+const { 
+  Client, 
+  GatewayIntentBits, 
+  EmbedBuilder, 
+  ActionRowBuilder, 
+  ButtonBuilder, 
+  ButtonStyle, 
+  ChannelType,  
+  PermissionsBitField, 
+  Partials, 
+  Collection,
+  Events 
+} = require('discord.js');
+const { token } = require('./config.json');
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers,  
+    GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.GuildPresences
+    
+  ],
+  partials: [Partials.Channel]
+});
+const { REST } = require('@discordjs/rest');
+const { Routes, SlashCommandBuilder } = require('discord.js');
+const dbPath = path.join(__dirname, 'reactionRoles.json');
+
+
+
+
+
+
+
+
+let reactionRolesDB = {};
+
+if (fs.existsSync(dbPath)) {
+  reactionRolesDB = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+}
+
+function saveDB() {
+  fs.writeFileSync(dbPath, JSON.stringify(reactionRolesDB, null, 2));
+}
+
+
+const colorMap = {
+  red: ButtonStyle.Danger,
+  green: ButtonStyle.Success,
+  blurple: ButtonStyle.Primary,
+  blue: ButtonStyle.Primary,
+  gray: ButtonStyle.Secondary,
+  grey: ButtonStyle.Secondary,
+  yellow: ButtonStyle.Primary,
+};
+
+
+
+client.once('ready', () => {
+  console.log(`🤖 Logged in as ${client.user.tag}!`);
+
+
+  client.user.setPresence({
+    status: 'online', //  'online' | 'idle' | 'dnd' | 'invisible'
+    activities: [
+      {
+        name: 'Se fai %help non ti rispondo',
+        type: 5, // 0: PLAYING, 1: STREAMING, 2: LISTENING, 3: WATCHING, 5: COMPETING
+      },
+    ],
+  });
+});
+
+
+
+client.on('messageCreate', (message) => {
+  if (message.author.bot) return;
+
+  if (message.content === '%help') {
+    message.reply('Ah! Pensavi che facesse qualcosa? 😈');
+  }
+});
+
+
+client.on('messageCreate', async message => {
+  if (message.author.bot) return;
+  if (!message.guild) return;
+  if (!message.content.toLowerCase().startsWith('!reactrole')) return;
+
+  const withoutCmd = message.content.slice('!reactrole'.length).trim();
+  if (!withoutCmd.includes('|')) {
+    return message.reply('❌ Formato errato. Usa:\n`!reactrole titolo | emoji ruolo [colore]`');
+  }
+
+  const [titolo, optionsRaw] = withoutCmd.split('|').map(s => s.trim());
+  if (!titolo || !optionsRaw) {
+    return message.reply('❌ Titolo o opzioni mancanti.');
+  }
+
+  let lines = optionsRaw.split('\n').filter(l => l.trim().length > 0);
+  if (lines.length === 0) {
+    lines = optionsRaw.split(' ').filter(l => l.trim().length > 0);
+  }
+
+  if (lines.length === 1) {
+
+    const parts = lines[0].split(/\s+/);
+    lines = [];
+    for (let i = 0; i < parts.length;) {
+
+      let trio = parts.slice(i, i + 3);
+      if (trio.length < 2) break; 
+      lines.push(trio.join(' '));
+      i += trio.length;
+    }
+  }
+
+  const items = [];
+
+  for (const line of lines) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 2) {
+      return message.reply(`❌ Riga malformattata: "${line}". Usa: emoji ruolo [colore]`);
+    }
+    const emoji = parts[0];
+    const ruoloRaw = parts[1];
+    const coloreRaw = parts[2] || '';  
+
+    const ruoloId = ruoloRaw.match(/^<@&(\d+)>$/)?.[1] || ruoloRaw;
+    const ruolo = message.guild.roles.cache.get(ruoloId);
+    if (!ruolo) {
+      return message.reply(`❌ Ruolo "${ruoloRaw}" non trovato.`);
+    }
+
+    const colore = coloreRaw.toLowerCase();
+    const buttonStyle = colorMap[colore] ?? ButtonStyle.Secondary;  
+
+    items.push({ emoji, ruolo, buttonStyle });
+  }
+
+
+  const embed = new EmbedBuilder()
+    .setTitle(`📌 ${titolo}`)
+    .setDescription(
+      `📖 **Clicca un bottone per aggiungere/rimuovere il ruolo corrispondente**\n\n` +
+      items.map(i => `${i.emoji} ➜ <@&${i.ruolo.id}>`).join('\n')
+    )
+    .setColor('Blue');
+
+
+  const rows = [];
+  for (let i = 0; i < items.length; i += 5) {
+    const slice = items.slice(i, i + 5);
+    const actionRow = new ActionRowBuilder();
+    for (const item of slice) {
+      const button = new ButtonBuilder()
+        .setCustomId(`rr_${item.ruolo.id}`) 
+        .setLabel(item.emoji)
+        .setStyle(item.buttonStyle);
+      actionRow.addComponents(button);
+    }
+    rows.push(actionRow);
+  }
+
+  const sentMsg = await message.channel.send({ embeds: [embed], components: rows });
+
+
+  if (!reactionRolesDB[message.guild.id]) reactionRolesDB[message.guild.id] = {};
+  reactionRolesDB[message.guild.id][sentMsg.id] = {
+    channelId: message.channel.id,
+    roles: items.map(i => ({ roleId: i.ruolo.id })),
+  };
+  saveDB();
+
+  message.reply('✅ Reaction role creato con successo!');
+});
+
+
+client.on(Events.InteractionCreate, async interaction => {
+  if (!interaction.isButton()) return;
+
+  if (!interaction.customId.startsWith('rr_')) return;
+
+  const roleId = interaction.customId.slice(3);
+  const member = interaction.member;
+
+  if (!member) return interaction.reply({ content: '❌ Errore: membro non trovato.', ephemeral: true });
+
+  const hasRole = member.roles.cache.has(roleId);
+
+  try {
+    if (hasRole) {
+      await member.roles.remove(roleId);
+      await interaction.reply({ content: `🗑️ Ruolo rimosso.`, ephemeral: true });
+    } else {
+      await member.roles.add(roleId);
+      await interaction.reply({ content: `✅ Ruolo aggiunto.`, ephemeral: true });
+    }
+  } catch (error) {
+    console.error('Errore gestione ruolo:', error);
+    await interaction.reply({ content: '❌ Non posso modificare i tuoi ruoli.', ephemeral: true });
+  }
+});
+
+
+
+
+
+client.on('messageCreate', async message => {
+  if (message.author.bot) return;
+  if (!message.content.toLowerCase().startsWith('!avatar')) return;
+
+  let user = message.mentions.users.first() || message.author;
+
+  const embed = {
+    color: 0x0099ff,
+    title: `Avatar di ${user.tag}`,
+    image: {
+      url: user.displayAvatarURL({ dynamic: false, size: 512, extension: 'png' }),
+    },
+    footer: {
+      text: 'Powered by il tuo bot',
+    },
+  };
+
+  message.channel.send({ embeds: [embed] });
+});
+
+
+
+
+client.on('messageCreate', async message => {
+  if (message.author.bot) return;
+  if (!message.content.toLowerCase().startsWith('!rolecr')) return;
+
+
+  const args = message.content.trim().split(/\s+/);
+  if (args.length < 3) {
+    return message.reply('❌ Usa: `!rolecr #codicecolore nome ruolo`');
+  }
+
+  const colore = args[1];
+  const nomeRuolo = args.slice(2).join(' ');
+
+
+  if (!/^#([0-9A-F]{6})$/i.test(colore)) {
+    return message.reply('❌ Il colore deve essere in formato esadecimale, es: #FF0000');
+  }
+
+  try {
+    const nuovoRuolo = await message.guild.roles.create({
+      name: nomeRuolo,
+      color: colore,
+      reason: `Ruolo creato da ${message.author.tag} con comando !rolecr`
+    });
+
+    message.channel.send(`✅ Ruolo creato: <@&${nuovoRuolo.id}> con colore ${colore}`);
+  } catch (error) {
+    console.error(error);
+    message.reply('❌ Errore durante la creazione del ruolo.');
+  }
+});
+
+
+client.on('guildMemberAdd', async (member) => {
+
+  const roleId = '1396600732987424788'; 
+
+  const role = member.guild.roles.cache.get(roleId);
+  if (!role) return console.log("Ruolo non trovato.");
+
+
+  try {
+    await member.roles.add(role);
+  } catch (err) {
+    console.error(`❌ Errore nell'assegnazione del ruolo:`, err);
+  }
+});
+
+client.on('guildMemberAdd', async (member) => {
+
+  const roleId = '1399370966831988776'; 
+
+  const role = member.guild.roles.cache.get(roleId);
+  if (!role) return console.log("Ruolo non trovato.");
+
+
+  try {
+    await member.roles.add(role);
+
+  } catch (err) {
+    console.error(`❌ Errore nell'assegnazione del ruolo:`, err);
+  }
+});
+
+client.on('guildMemberAdd', async (member) => {
+
+  const roleId = '1399374773393428684'; 
+
+  const role = member.guild.roles.cache.get(roleId);
+  if (!role) return console.log("Ruolo non trovato.");
+
+
+  try {
+    await member.roles.add(role);
+  } catch (err) {
+    console.error(`❌ Errore nell'assegnazione del ruolo:`, err);
+  }
+});
+
+
+
+const MEMBER_COUNT_CHANNEL_ID = '1397878869133889596'; 
+
+async function aggiornaCanaleMembri() {
+  try {
+    const channel = await client.channels.fetch(MEMBER_COUNT_CHANNEL_ID);
+    if (!channel || channel.type !== ChannelType.GuildVoice) {
+      console.error('❌ Canale non trovato o non è un canale vocale.');
+      return;
+    }
+
+
+    await channel.guild.members.fetch();
+
+    
+    const numeroMembri = channel.guild.members.cache.filter(member => !member.user.bot).size;
+
+    const nuovoNome = `Naturals: ${numeroMembri}`;
+
+    if (channel.name !== nuovoNome) {
+      await channel.setName(nuovoNome);
+    }
+  } catch (err) {
+    console.error('❌ Errore aggiornando il voice channel:', err.message);
+  }
+}
+
+client.once('ready', () => {
+  setInterval(aggiornaCanaleMembri, 10000);
+});
+
+
+
+
+client.on('guildMemberAdd', async member => {
+  const guild = member.guild;
+
+  const welcomeEmbed = new EmbedBuilder()
+    .setColor('#9b59b6')
+    .setTitle('NUOVO MEMBRO! 🎉')
+    .setDescription(`${member.user} Benvenuto nel server **${guild.name}**!\n\nPrima di scrivere, ti consigliamo di scegliere dei ruoli personalizzati nella chat <#1399056115509104720>.\n\nMi raccomando, leggi anche le regole in <#1398296345709641820>.\n\nTi auguriamo una buona permanenza nel server! 💖`)
+    .setThumbnail(member.user.displayAvatarURL())
+    .setImage('https://cdn.discordapp.com/emojis/1052314377841287218.gif')
+
+  const welcomeChannel = guild.channels.cache.get('1396116623995441174');
+  if (!welcomeChannel) return;
+
+
+  await welcomeChannel.send({ embeds: [welcomeEmbed] });
+});
+
+
+
+
+client.on('guildMemberAdd', async member => {
+  const welcomeChannel = member.guild.channels.cache.get('1396116623995441174');
+  if (!welcomeChannel) return;
+
+  
+  const tempPing = await welcomeChannel.send({ content: `${member}` });
+  setTimeout(() => tempPing.delete().catch(() => {}), 1000);
+});
+
+client.login(token);
