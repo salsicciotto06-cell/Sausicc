@@ -1,6 +1,6 @@
 # Overview
 
-This is a Discord bot built with Discord.js v14 that provides server management and utility features. The bot handles role management, reaction roles with buttons, member tracking, invite tracking, and server unification capabilities. It's designed to help manage Discord communities with automated role assignment, member counting, and cross-server functionality.
+This is a unified Discord moderation bot built with Discord.js v14 that combines three separate bot systems into a single comprehensive solution. All functionality is contained within a single index.js file for simplified deployment and maintenance. The bot provides server unification, role management, reaction roles with buttons, member tracking, invite tracking, and message counting capabilities across multiple Discord servers.
 
 # User Preferences
 
