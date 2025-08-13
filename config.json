@@ -1,0 +1,16 @@
+{
+  "token": "YOUR_BOT_TOKEN_HERE",
+  "excludedGuildId": "1396116623437594636",
+  "welcomeChannelId": "1396116623995441174",
+  "memberCountChannelId": "1397878869133889596",
+  "autoRoles": [
+    "1396600732987424788",
+    "1399370966831988776",
+    "1399374773393428684"
+  ],
+  "helpChannel": "1399056115509104720",
+  "rulesChannel": "1398296345709641820",
+  "mainGuildId": "YOUR_MAIN_GUILD_ID_HERE",
+  "cleanChannelId": "YOUR_CHANNEL_ID_TO_CLEAN",
+  "keepMessageId": "MESSAGE_ID_TO_KEEP"
+}

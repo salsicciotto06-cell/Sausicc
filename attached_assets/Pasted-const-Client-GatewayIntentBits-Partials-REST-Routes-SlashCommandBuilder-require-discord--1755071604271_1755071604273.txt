@@ -1,0 +1,350 @@
+const { Client, GatewayIntentBits, Partials, REST, Routes, SlashCommandBuilder } = require('discord.js');
+const fs = require('fs');
+require('dotenv').config();
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds,
+     GatewayIntentBits.GuildMembers,
+     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,],
+  partials: [Partials.Message, Partials.Channel, Partials.GuildMember]
+
+});
+
+const TOKEN = process.env.BOT_TOKEN;
+const CLIENT_ID = process.env.CLIENT_ID;
+const GUILD_ID = process.env.GUILD_ID;
+
+const ROLES_FILE = './roles.json';
+const BANNED_WORDS_FILE = './paroleban.json';
+
+
+
+client.once('ready', () => {
+
+  client.user.setPresence({
+    status: 'online', // può essere 'online' | 'idle' | 'dnd' | 'invisible'
+    activities: [
+      {
+        name: 'music and coding',
+        type: 0, // 0: PLAYING, 1: STREAMING, 2: LISTENING, 3: WATCHING, 5: COMPETING
+      },
+    ],
+  });
+});
+
+
+
+
+let userRoles = {};
+if (fs.existsSync(ROLES_FILE)) {
+  userRoles = JSON.parse(fs.readFileSync(ROLES_FILE));
+}
+
+
+let bannedWords = [];
+if (fs.existsSync(BANNED_WORDS_FILE)) {
+  bannedWords = JSON.parse(fs.readFileSync(BANNED_WORDS_FILE)).map(w => w.toLowerCase());
+}
+
+function saveRoles() {
+  fs.writeFileSync(ROLES_FILE, JSON.stringify(userRoles, null, 2));
+}
+
+const commands = [
+  new SlashCommandBuilder()
+    .setName('customize')
+    .setDescription('Personalizza il tuo ruolo')
+    .addStringOption(option =>
+      option.setName('nome')
+        .setDescription('Nuovo nome del tuo ruolo')
+        .setRequired(false))
+    .addStringOption(option =>
+      option.setName('colore')
+        .setDescription('Nuovo colore HEX del tuo ruolo, es. #FF0000')
+        .setRequired(false))
+].map(cmd => cmd.toJSON());
+
+const rest = new REST({ version: '10' }).setToken(TOKEN);
+
+async function registerCommands() {
+  try {
+    await rest.put(
+      Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID),
+      { body: commands }
+    );
+    console.log(`✅ Comandi registrati solo per la guild ${GUILD_ID}`);
+  } catch (error) {
+    console.error(`❌ Errore registrazione comandi per guild ${GUILD_ID}:`, error);
+  }
+}
+
+async function getOrCreateCustomRole(guild, member) {
+  if (userRoles[member.id]) {
+    const role = guild.roles.cache.get(userRoles[member.id]);
+    if (role) return role;
+    else {
+      delete userRoles[member.id];
+      saveRoles();
+    }
+  }
+
+  const role = await guild.roles.create({
+    name: `${member.user.username}`,
+    reason: `Ruolo personalizzato per ${member.user.tag}`,
+    permissions: [],
+  });
+
+  await member.roles.add(role);
+  userRoles[member.id] = role.id;
+  saveRoles();
+
+  return role;
+}
+
+async function createRolesForAllMembers(guild) {
+  if (guild.id !== GUILD_ID) return;
+
+  await guild.members.fetch();
+
+  for (const member of guild.members.cache.values()) {
+    if (member.user.bot) continue;
+    try {
+      await getOrCreateCustomRole(guild, member);
+    } catch (e) {
+      console.error(`Errore creando ruolo per ${member.user.tag}:`, e);
+    }
+  }
+}
+
+client.once('ready', async () => {
+  
+  const guild = client.guilds.cache.get(GUILD_ID);
+  if (!guild) {
+    console.error('❌ Il bot non è presente nella GUILD_ID specificata.');
+    return;
+  }
+
+  await registerCommands();
+  await createRolesForAllMembers(guild);
+});
+
+client.on('interactionCreate', async interaction => {
+  if (!interaction.isChatInputCommand()) return;
+  if (interaction.guildId !== GUILD_ID) return;
+
+  if (interaction.commandName === 'customize') {
+    const member = interaction.member;
+    const nome = interaction.options.getString('nome');
+    let colore = interaction.options.getString('colore');
+
+    if (!nome && !colore) {
+      await interaction.reply({
+        content: '❗ Devi fornire almeno il nome o il colore da modificare.',
+        ephemeral: true
+      });
+      return;
+    }
+
+
+    if (nome) {
+      const nomeLower = nome.toLowerCase();
+      if (bannedWords.some(word => nomeLower.includes(word))) {
+        await interaction.reply({
+          content: '🚫 Il nome del ruolo contiene una parola vietata.',
+          ephemeral: true
+        });
+        return;
+      }
+    }
+
+    const role = await getOrCreateCustomRole(interaction.guild, member);
+    const risposta = [];
+
+    if (nome) {
+      try {
+        await role.setName(nome);
+        risposta.push(`✅ Nome cambiato in **${nome}**`);
+      } catch {
+        risposta.push('❌ Errore cambiando il nome del ruolo (permessi o gerarchia).');
+      }
+    }
+
+    if (colore) {
+      if (!colore.startsWith('#')) colore = `#${colore}`;
+      if (!/^#[0-9A-F]{6}$/i.test(colore)) {
+        await interaction.reply({
+          content: '🎨 Inserisci un colore HEX valido (es. #FF0000).',
+          ephemeral: true
+        });
+        return;
+      }
+
+      try {
+        await role.setColor(colore);
+        risposta.push(`🎨 Colore cambiato in **${colore}**`);
+      } catch {
+        risposta.push('❌ Errore cambiando il colore del ruolo (permessi o gerarchia).');
+      }
+    }
+
+    await interaction.reply({
+      content: risposta.join('\n'),
+      ephemeral: true
+    });
+  }
+});
+
+client.on('guildMemberAdd', async member => {
+  if (member.guild.id !== GUILD_ID) return;
+
+  try {
+    const roleId = userRoles[member.id];
+    if (!roleId) return;
+
+    const role = member.guild.roles.cache.get(roleId);
+    if (!role) return;
+
+    if (!member.roles.cache.has(roleId)) {
+      await member.roles.add(role);
+    }
+  } catch (error) {
+    console.error(`Errore riassegnando ruolo a ${member.user.tag}:`, error);
+  }
+});
+
+
+
+client.on('messageCreate', async (message) => {
+  if (message.author.bot) return;
+  if (!message.content.startsWith('!delroles')) return;
+
+  if (!message.member.permissions.has('ManageRoles')) {
+    return message.reply('❌ Non hai il permesso per eliminare ruoli.');
+  }
+
+  const args = message.content.trim().split(/\s+/).slice(1);
+
+  if (args.length === 0) {
+    return message.reply('⚠️ Devi specificare almeno un ruolo da eliminare.');
+  }
+
+  const roleIds = args.map(arg => {
+    const match = arg.match(/\d+/);
+    return match ? match[0] : null;
+  }).filter(id => id !== null);
+
+  const deletedRoles = [];
+
+  for (const roleId of roleIds) {
+    const role = message.guild.roles.cache.get(roleId);
+    if (!role) {
+      await message.channel.send(`❌ Ruolo con ID \`${roleId}\` non trovato.`);
+      continue;
+    }
+
+    try {
+      await role.delete(`Eliminato da ${message.author.tag} tramite comando`);
+      deletedRoles.push(role.name);
+    } catch (error) {
+      console.error(`Errore eliminando ruolo ${role.name}:`, error);
+      await message.channel.send(`⚠️ Errore nel cancellare il ruolo \`${role.name}\`.`);
+    }
+  }
+
+  if (deletedRoles.length > 0) {
+    await message.channel.send(`✅ Ruoli eliminati: ${deletedRoles.join(', ')}`);
+  }
+});
+
+
+
+
+
+
+
+
+client.once('ready', () => {
+
+
+  if (!GUILD_ID) {
+    console.error('❌ Variabile GUILD_ID non impostata nel .env');
+    process.exit(1);
+  }
+
+  setInterval(async () => {
+    const ruoliSotto = caricaRuoliSotto();
+
+    const guild = client.guilds.cache.get(GUILD_ID);
+    if (!guild) {
+      console.error(`❌ Guild con ID ${GUILD_ID} non trovata`);
+      return;
+    }
+
+    try {
+      const roles = await guild.roles.fetch();
+
+      const rolesArray = roles
+        .filter(role => role.id !== guild.id)
+        .sort((a, b) => b.position - a.position);
+
+      const ruoliDaSopra = [];
+      const ruoliDaSotto = [];
+
+      for (const role of rolesArray.values()) {
+        if (ruoliSotto.includes(role.id)) {
+          ruoliDaSotto.push(role);
+        } else {
+          ruoliDaSopra.push(role);
+        }
+      }
+
+      const nuovoOrdine = [...ruoliDaSopra, ...ruoliDaSotto];
+
+      await guild.roles.setPositions(
+        nuovoOrdine.map((role, index) => ({
+          role: role.id,
+          position: nuovoOrdine.length - index
+        }))
+      );
+
+      
+    } catch (error) {
+      console.error(`❌ Errore nel riordinare i ruoli in ${guild.name}:`, error.message);
+    }
+  }, 1);
+});
+
+function caricaRuoliSotto() {
+  try {
+    const raw = fs.readFileSync('./ruolisotto.json', 'utf8');
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error('❌ Errore leggendo ruolisotto.json:', err);
+    return [];
+  }
+}
+
+
+
+const CHANNEL_ID = process.env.CHANNEL_ID;       
+const KEEP_MESSAGE_ID = process.env.KEEP_MESSAGE_ID; 
+client.on('messageCreate', async (message) => {
+  if (message.author.bot) return;
+  if (message.channel.id !== CHANNEL_ID) return;
+
+  if (message.id === KEEP_MESSAGE_ID) return;
+
+  try {
+    await message.delete();
+  } catch (error) {
+    console.error(`❌ Impossibile eliminare messaggio ${message.id}:`, error.message);
+  }
+});
+
+
+
+
+
+
+client.login(TOKEN);
