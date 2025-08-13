@@ -16,25 +16,10 @@ module.exports = {
     .setDescription('Crea un sistema ticket per assistenza'),
 
   async execute(interaction) {
-    // Verifica che la categoria ticket sia configurata
-    if (!staffConfig.ticketCategoryId) {
-      return await interaction.reply({
-        content: '❌ Sistema ticket non configurato! Contatta un amministratore.',
-        ephemeral: true
-      });
-    }
-
-    const category = interaction.guild.channels.cache.get(staffConfig.ticketCategoryId);
-    if (!category) {
-      return await interaction.reply({
-        content: '❌ Categoria ticket non trovata! Contatta un amministratore.',
-        ephemeral: true
-      });
-    }
     const embed = new EmbedBuilder()
       .setColor(0x0099ff)
       .setTitle('🎫 Sistema Ticket')
-      .setDescription('Clicca il pulsante qui sotto per aprire un ticket e ricevere assistenza dallo staff.\n\n📋 **Limite:** 1 ticket attivo per utente\n📁 **Categoria:** ' + category.name)
+      .setDescription('Clicca il pulsante qui sotto per aprire un ticket e ricevere assistenza dallo staff.')
       .setFooter({ text: 'Sistema Ticket - Assistenza' })
       .setTimestamp();
 
