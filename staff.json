@@ -1,10 +1,5 @@
-
 {
-  "staffRoleIds": [
-    "ROLE_ID_ADMIN_1",
-    "ROLE_ID_ADMIN_2",
-    "ROLE_ID_MOD_1"
-  ],
-  "ticketCategoryId": "CATEGORY_ID_TICKET",
-  "tempVoiceCategoryId": "CATEGORY_ID_TEMP_VOICE"
+  "staffRoleIds": ["1396601271854567424", "ROLE_ID_ADMIN_2", "ROLE_ID_MOD_1"],
+  "ticketCategoryId": "1405126615876370432",
+  "tempVoiceCategoryId": "1403364500345716746"
 }
