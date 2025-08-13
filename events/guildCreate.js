@@ -218,6 +218,15 @@ module.exports = {
           }
         ],
         default_member_permissions: '268435456' // ManageRoles
+      },
+      {
+        name: 'ticket',
+        description: 'Crea un sistema ticket per assistenza'
+      },
+      {
+        name: 'tc',
+        description: 'Crea un canale hub per chat vocali temporanee',
+        default_member_permissions: '8' // Administrator
       }
     ];
 

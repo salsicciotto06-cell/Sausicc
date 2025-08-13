@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { Client, GatewayIntentBits, Partials, Collection } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, Collection, EmbedBuilder } = require('discord.js');
 require('dotenv').config();
 
 // Initialize client with all required intents
@@ -51,7 +51,7 @@ for (const file of eventFiles) {
 // Register slash commands for all guilds
 async function registerSlashCommands() {
   const { REST, Routes } = require('discord.js');
-  
+
   const commands = [
     {
       name: 'unify',
@@ -263,6 +263,38 @@ async function registerSlashCommands() {
         }
       ],
       default_member_permissions: '268435456' // ManageRoles
+    },
+    {
+      name: 'ticket',
+      description: 'Apre un nuovo ticket per assistenza.',
+      options: [
+        {
+          name: 'descrizione',
+          description: 'Descrivi il problema per cui necessiti assistenza.',
+          type: 3, // STRING
+          required: true
+        }
+      ]
+    },
+    {
+      name: 'tc',
+      description: 'Crea una chat vocale temporanea personalizzabile.',
+      options: [
+        {
+          name: 'nome_chat',
+          description: 'Il nome della tua chat vocale.',
+          type: 3, // STRING
+          required: true
+        },
+        {
+          name: 'limite_utenti',
+          description: 'Limite utenti (0 per illimitato).',
+          type: 4, // INTEGER
+          required: false,
+          min_value: 0,
+          max_value: 99
+        }
+      ]
     }
   ];
 
@@ -270,7 +302,7 @@ async function registerSlashCommands() {
 
   try {
     console.log('⏳ Registrazione comandi slash...');
-    
+
     // Aspetta che il client sia ready
     await new Promise(resolve => {
       if (client.isReady()) {
@@ -292,12 +324,133 @@ async function registerSlashCommands() {
         console.error(`❌ Errore registrando comandi per ${guild.name}:`, error);
       }
     }
-    
+
     console.log('🎉 Registrazione comandi completata!');
   } catch (error) {
     console.error('❌ Errore durante la registrazione dei comandi:', error);
   }
 }
+
+// Voice state update handler for temporary rooms
+client.on("voiceStateUpdate", async (oldState, newState) => {
+  try {
+    // Controlla se è entrato in un canale hub (nome inizia con "🔊 Crea Chat Vocale")
+    const isHubChannel = newState.channel && newState.channel.name === '🔊 Crea Chat Vocale';
+
+    if (isHubChannel && oldState.channelId !== newState.channelId) {
+      const guild = newState.guild;
+      const member = newState.member;
+      const userId = member.id;
+      const username = member.user.username;
+
+      // Legge staff.json per ottenere gli ID delle categorie e dello staff
+      let staffConfig = {};
+      try {
+        const staffFilePath = path.join(__dirname, 'staff.json');
+        const staffData = fs.readFileSync(staffFilePath, 'utf8');
+        staffConfig = JSON.parse(staffData);
+      } catch (err) {
+        console.error("Errore nel leggere o parsare staff.json:", err);
+        return; // Esci se non puoi leggere la configurazione dello staff
+      }
+
+      const categoryId = staffConfig.categoryId; // ID della categoria dove creare le chat
+      const staffRoleIds = staffConfig.staffRoleIds || []; // Array di ID dei ruoli staff
+
+      if (!categoryId) {
+        console.error("categoryId non trovata in staff.json. Assicurati che sia configurata.");
+        return;
+      }
+
+      // Crea la categoria se non esiste (opzionale, ma buona pratica)
+      let category = guild.channels.cache.get(categoryId);
+      if (!category) {
+        try {
+          category = await guild.channels.create({
+            name: 'Stanze Utenti', // Nome generico della categoria
+            type: 2, // GUILD_CATEGORY
+            permissionOverwrites: [
+              { id: guild.id, deny: ['ViewChannel'] }, // Nascondi a tutti di default
+              ...staffRoleIds.map(roleId => ({ id: roleId, allow: ['ViewChannel'] })) // Permetti la visualizzazione allo staff
+            ]
+          });
+          console.log(`Categoria creata: ${category.name} (ID: ${category.id})`);
+          // Aggiorna staff.json con il nuovo categoryId se necessario, o gestisci come errore
+        } catch (catErr) {
+          console.error(`Errore nella creazione della categoria: ${catErr}`);
+          return;
+        }
+      }
+
+      // Crea la chat vocale
+      const voiceChannel = await guild.channels.create({
+        name: `🔊 ${username}`,
+        type: 2, // GUILD_VOICE
+        parent: categoryId,
+        userLimit: 0, // Illimitato di default
+        permissionOverwrites: [
+          { id: guild.id, deny: ['ViewChannel'] }, // Nascondi a tutti di default
+          { id: member.id, allow: ['ViewChannel', 'Connect', 'Speak'] }, // Permetti al creatore di vedere e connettersi
+          ...staffRoleIds.map(roleId => ({ id: roleId, allow: ['ViewChannel', 'Connect', 'Speak'] })) // Permetti allo staff di vedere e connettersi
+        ]
+      });
+
+      // Crea la chat testuale associata
+      const textChannel = await guild.channels.create({
+        name: `💬 ${username}`,
+        type: 0, // GUILD_TEXT
+        parent: categoryId,
+        permissionOverwrites: [
+          { id: guild.id, deny: ['ViewChannel'] }, // Nascondi a tutti di default
+          { id: member.id, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] }, // Permetti al creatore
+          ...staffRoleIds.map(roleId => ({ id: roleId, allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory'] })) // Permetti allo staff
+        ]
+      });
+
+      // Collega le due chat (opzionale, ma utile)
+      // Potresti aggiungere un embed nel canale testuale con un pulsante per unirsi alla vocale
+
+      const embed = new EmbedBuilder()
+        .setTitle(`Chat Personale di ${username}`)
+        .setDescription(`Benvenuto nella tua chat privata!\n\n**Canale Vocale:** ${voiceChannel}\n**Canale Testuale:** ${textChannel}\n\nPuoi gestire i limiti della tua chat vocale con il comando \`/tc limit_room\` qui dentro. \n\n**ATTENZIONE:** Se il canale vocale si svuota, il canale testuale verrà eliminato dopo qualche istante.`)
+        .setColor('#0099ff');
+
+      await textChannel.send({ content: `<@${userId}>`, embeds: [embed] });
+
+
+      // Muovi l'utente nel nuovo canale vocale
+      await member.voice.setChannel(voiceChannel);
+
+      console.log(`Chat creata per ${username}: Vocale: ${voiceChannel.name}, Testuale: ${textChannel.name}`);
+    }
+
+    // Se la voce si svuota → elimina anche text (escludi canali hub)
+    if (oldState.channel && oldState.channel.members.size === 0 && oldState.channel.name !== '🔊 Crea Chat Vocale') {
+      const channelToDelete = oldState.channel;
+      const textChannelName = channelToDelete.name.replace('🔊 ', '💬 ');
+      const textChannel = oldState.guild.channels.cache.find(ch => ch.name === textChannelName && ch.type === 0 && ch.parentId === channelToDelete.parentId);
+
+      if (textChannel) {
+        try {
+          await textChannel.delete();
+          console.log(`Chat testuale associata eliminata: ${textChannel.name}`);
+        } catch (err) {
+          console.error(`Errore nell'eliminazione della chat testuale ${textChannel.name}:`, err);
+        }
+      }
+
+      try {
+        await channelToDelete.delete();
+        console.log(`Canale vocale temporaneo eliminato: ${channelToDelete.name}`);
+      } catch (err) {
+        console.error(`Errore nell'eliminazione del canale vocale ${channelToDelete.name}:`, err);
+      }
+    }
+  } catch (error) {
+    console.error("Errore nel gestore voiceStateUpdate:", error);
+  }
+});
+
 
 // Login to Discord
 client.login(process.env.TOKEN || process.env.DISCORD_TOKEN).then(() => {

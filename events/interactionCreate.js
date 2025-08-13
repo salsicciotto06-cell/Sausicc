@@ -18,6 +18,12 @@ module.exports = {
       }
     }
 
+    // Handle ticket system buttons
+    if (interaction.isButton() && (interaction.customId === 'open_ticket' || interaction.customId === 'close_ticket')) {
+      const ticketSystem = require('./ticketSystem');
+      return await ticketSystem.execute(interaction, client);
+    }
+
     // Handle button interactions (reaction roles)
     if (interaction.isButton() && interaction.customId.startsWith('rr_')) {
       const roleId = interaction.customId.slice(3);

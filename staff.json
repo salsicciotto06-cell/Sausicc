@@ -1,0 +1,10 @@
+
+{
+  "staffRoleIds": [
+    "ROLE_ID_ADMIN_1",
+    "ROLE_ID_ADMIN_2",
+    "ROLE_ID_MOD_1"
+  ],
+  "ticketCategoryId": "CATEGORY_ID_TICKET",
+  "tempVoiceCategoryId": "CATEGORY_ID_TEMP_VOICE"
+}
