@@ -1,3 +1,4 @@
+
 module.exports = {
   name: 'interactionCreate',
   async execute(interaction, client) {
@@ -18,12 +19,6 @@ module.exports = {
       }
     }
 
-    // Handle ticket system buttons
-    if (interaction.isButton() && (interaction.customId === 'open_ticket' || interaction.customId === 'close_ticket')) {
-      const ticketSystem = require('./ticketSystem');
-      return await ticketSystem.execute(interaction, client);
-    }
-
     // Handle button interactions (reaction roles)
     if (interaction.isButton() && interaction.customId.startsWith('rr_')) {
       const roleId = interaction.customId.slice(3);
@@ -42,20 +37,20 @@ module.exports = {
         if (hasRole) {
           await member.roles.remove(roleId);
           await interaction.reply({
-            content: `🗑️ Ruolo rimosso.`,
+            content: '✅ Ruolo rimosso!',
             ephemeral: true
           });
         } else {
           await member.roles.add(roleId);
           await interaction.reply({
-            content: `✅ Ruolo aggiunto.`,
+            content: '✅ Ruolo aggiunto!',
             ephemeral: true
           });
         }
       } catch (error) {
-        console.error('Errore gestione ruolo:', error);
+        console.error('Error managing reaction role:', error);
         await interaction.reply({
-          content: '❌ Non posso modificare i tuoi ruoli.',
+          content: '❌ Errore nella gestione del ruolo.',
           ephemeral: true
         });
       }
