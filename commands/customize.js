@@ -1,10 +1,7 @@
-const { SlashCommandBuilder } = require('discord.js');
-const { getUserRole, saveUserRole, deleteUserRole } = require('../utils/customRoles');
+const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
 
 module.exports = {
   name: 'customize',
-  description: 'Personalizza il tuo ruolo custom',
-  
   data: new SlashCommandBuilder()
     .setName('customize')
     .setDescription('Personalizza il tuo ruolo')
@@ -17,65 +14,55 @@ module.exports = {
         .setDescription('Nuovo colore HEX del tuo ruolo, es. #FF0000')
         .setRequired(false)),
 
-  async execute(interaction, client) {
-    const member = interaction.member;
+  async execute(interaction) {
     const nome = interaction.options.getString('nome');
-    let colore = interaction.options.getString('colore');
+    const colore = interaction.options.getString('colore');
 
     if (!nome && !colore) {
-      return interaction.reply({
-        content: '❗ Devi fornire almeno il nome o il colore da modificare.',
+      return await interaction.reply({
+        content: '❌ Devi specificare almeno un nome o un colore!',
         ephemeral: true
       });
     }
 
-    // Get or create custom role
-    let roleId = getUserRole(member.id);
-    let role = roleId ? interaction.guild.roles.cache.get(roleId) : null;
+    // Trova il ruolo personalizzato dell'utente
+    const userRoles = interaction.member.roles.cache;
+    let customRole = userRoles.find(role =>
+      role.name.includes(interaction.user.username) ||
+      role.name.includes('custom') ||
+      role.position < interaction.guild.roles.highest.position - 5
+    );
 
-    if (!role) {
-      // Create new custom role
-      role = await interaction.guild.roles.create({
-        name: nome || member.user.username,
-        reason: `Ruolo personalizzato per ${member.user.tag}`,
-        permissions: [],
+    if (!customRole) {
+      return await interaction.reply({
+        content: '❌ Non hai un ruolo personalizzabile!',
+        ephemeral: true
       });
-
-      await member.roles.add(role);
-      saveUserRole(member.id, role.id);
     }
 
-    const risposta = [];
-
-    if (nome) {
-      try {
-        await role.setName(nome);
-        risposta.push(`✅ Nome cambiato in **${nome}**`);
-      } catch {
-        risposta.push('❌ Errore cambiando il nome del ruolo (permessi o gerarchia).');
+    try {
+      const updateData = {};
+      if (nome) updateData.name = nome;
+      if (colore) {
+        let colorHex = colore;
+        if (!colorHex.startsWith('#')) colorHex = `#${colorHex}`;
+        if (!/^#[0-9A-F]{6}$/i.test(colorHex)) {
+          return await interaction.reply({
+            content: '❌ Colore non valido! Usa formato HEX (#FF0000)',
+            ephemeral: true
+          });
+        }
+        updateData.color = colorHex;
       }
+
+      await customRole.edit(updateData);
+      await interaction.reply(`✅ Ruolo aggiornato con successo!`);
+    } catch (error) {
+      console.error('Errore customize:', error);
+      await interaction.reply({
+        content: '❌ Errore nell\'aggiornare il ruolo!',
+        ephemeral: true
+      });
     }
-
-    if (colore) {
-      if (!colore.startsWith('#')) colore = `#${colore}`;
-      if (!/^#[0-9A-F]{6}$/i.test(colore)) {
-        return interaction.reply({
-          content: '🎨 Inserisci un colore HEX valido (es. #FF0000).',
-          ephemeral: true
-        });
-      }
-
-      try {
-        await role.setColor(colore);
-        risposta.push(`🎨 Colore cambiato in **${colore}**`);
-      } catch {
-        risposta.push('❌ Errore cambiando il colore del ruolo (permessi o gerarchia).');
-      }
-    }
-
-    await interaction.reply({
-      content: risposta.join('\n'),
-      ephemeral: true
-    });
   }
 };

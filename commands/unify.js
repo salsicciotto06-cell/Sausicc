@@ -1,25 +1,28 @@
-const { SlashCommandBuilder, EmbedBuilder, PermissionsBitField, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, PermissionsBitField, EmbedBuilder, ChannelType } = require('discord.js');
 const { saveInvites } = require('../utils/database');
 const config = require('../config.json');
 
 module.exports = {
   name: 'unify',
-  description: 'Unifica il server e assegna i ruoli nel server centrale',
-  
-  async execute(interaction, client) {
+  data: new SlashCommandBuilder()
+    .setName('unify')
+    .setDescription('Unifica il server e assegna i ruoli nel server centrale')
+    .setDefaultMemberPermissions(PermissionsBitField.Flags.Administrator),
+
+  async execute(interaction) {
     if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return interaction.reply({ 
-        content: '❌ Hai bisogno dei permessi di amministratore per usare questo comando.', 
-        ephemeral: true 
+      return await interaction.reply({
+        content: '❌ Non hai i permessi per usare questo comando!',
+        ephemeral: true
       });
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply();
 
     try {
       const sourceGuild = interaction.guild;
       const centralGuild = client.guilds.cache.get(config.excludedGuildId);
-      
+
       if (!centralGuild) {
         console.error('Server centrale non trovato');
         return interaction.editReply('❌ Server centrale non trovato.');
@@ -48,7 +51,7 @@ module.exports = {
       });
 
       // Create invite
-      const mainChannel = centralGuild.channels.cache.find(ch => 
+      const mainChannel = centralGuild.channels.cache.find(ch =>
         ch.type === ChannelType.GuildText && ch.viewable
       );
       const invite = await mainChannel.createInvite({ maxAge: 0, maxUses: 0, unique: true });
@@ -70,12 +73,12 @@ module.exports = {
         .setFooter({ text: 'Grazie per far parte della nostra community 💙' })
         .setTimestamp();
 
-      await infoChannel.send({ 
-        content: `@everyone\nhttps://discord.gg/${invite.code}`, 
-        embeds: [embed] 
+      await infoChannel.send({
+        content: `@everyone\nhttps://discord.gg/${invite.code}`,
+        embeds: [embed]
       });
-      
-      await interaction.editReply({ content: '✅ Server unificato con successo!' });
+
+      await interaction.editReply('✅ Server unificato con successo!');
     } catch (err) {
       console.error('Errore durante /unify:', err);
       await interaction.editReply('❌ Si è verificato un errore durante l\'unificazione.');

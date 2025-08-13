@@ -1,10 +1,8 @@
 
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
 module.exports = {
   name: 'poll',
-  description: 'Crea un sondaggio con fino a 5 opzioni',
-  
   data: new SlashCommandBuilder()
     .setName('poll')
     .setDescription('Crea un sondaggio con fino a 5 opzioni')
@@ -32,45 +30,30 @@ module.exports = {
       option.setName('opzione5')
         .setDescription('Quinta opzione')
         .setRequired(false)),
+  
+  async execute(interaction) {
+    const domanda = interaction.options.getString('domanda');
+    const opzioni = [
+      interaction.options.getString('opzione1'),
+      interaction.options.getString('opzione2'),
+      interaction.options.getString('opzione3'),
+      interaction.options.getString('opzione4'),
+      interaction.options.getString('opzione5')
+    ].filter(Boolean);
 
-  async execute(interaction, client) {
-    const question = interaction.options.getString('domanda');
-    const option1 = interaction.options.getString('opzione1');
-    const option2 = interaction.options.getString('opzione2');
-    const option3 = interaction.options.getString('opzione3');
-    const option4 = interaction.options.getString('opzione4');
-    const option5 = interaction.options.getString('opzione5');
+    const emojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
+    
+    const embed = new EmbedBuilder()
+      .setColor(0x0099ff)
+      .setTitle('📊 Sondaggio')
+      .setDescription(`**${domanda}**\n\n${opzioni.map((opzione, index) => `${emojis[index]} ${opzione}`).join('\n')}`)
+      .setFooter({ text: `Sondaggio creato da ${interaction.user.tag}` })
+      .setTimestamp();
 
-    let pollMessage = `📊 **Sondaggio**\n\n❓ ${question}\n\n`;
-    const reactions = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
-    const options = [option1, option2, option3, option4, option5].filter(option => option);
+    const message = await interaction.reply({ embeds: [embed], fetchReply: true });
 
-    if (options.length < 2) {
-      return interaction.reply({
-        content: '❌ Devi fornire almeno 2 opzioni per il sondaggio.',
-        ephemeral: true
-      });
-    }
-
-    for (let i = 0; i < options.length; i++) {
-      pollMessage += `${reactions[i]} ${options[i]}\n`;
-    }
-
-    try {
-      const reply = await interaction.reply({ 
-        content: pollMessage, 
-        fetchReply: true 
-      });
-
-      for (let i = 0; i < options.length; i++) {
-        await reply.react(reactions[i]);
-      }
-    } catch (error) {
-      console.error('Errore nella creazione del poll:', error);
-      await interaction.followUp({
-        content: '❌ Errore durante la creazione del sondaggio.',
-        ephemeral: true
-      });
+    for (let i = 0; i < opzioni.length; i++) {
+      await message.react(emojis[i]);
     }
   }
 };

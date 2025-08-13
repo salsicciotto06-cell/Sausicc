@@ -1,18 +1,25 @@
-const { EmbedBuilder } = require('discord.js');
+
+const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 
 module.exports = {
   name: 'avatar',
-  description: 'Mostra l\'avatar di un utente',
+  data: new SlashCommandBuilder()
+    .setName('avatar')
+    .setDescription('Mostra l\'avatar di un utente')
+    .addUserOption(option =>
+      option.setName('utente')
+        .setDescription('Utente di cui mostrare l\'avatar')
+        .setRequired(false)),
   
-  async execute(message, args, client) {
-    let user = message.mentions.users.first() || message.author;
+  async execute(interaction) {
+    const user = interaction.options.getUser('utente') || interaction.user;
 
     const embed = new EmbedBuilder()
       .setColor(0x0099ff)
       .setTitle(`Avatar di ${user.tag}`)
-      .setImage(user.displayAvatarURL({ dynamic: false, size: 512, extension: 'png' }))
+      .setImage(user.displayAvatarURL({ dynamic: true, size: 512 }))
       .setFooter({ text: 'Powered by il tuo bot' });
 
-    message.channel.send({ embeds: [embed] });
+    await interaction.reply({ embeds: [embed] });
   }
 };
