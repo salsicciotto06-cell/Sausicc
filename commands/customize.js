@@ -1,4 +1,6 @@
-const { SlashCommandBuilder, PermissionsBitField } = require('discord.js');
+
+const { SlashCommandBuilder } = require('discord.js');
+const fs = require('fs');
 
 module.exports = {
   name: 'customize',
@@ -25,22 +27,30 @@ module.exports = {
       });
     }
 
-    // Trova il ruolo personalizzato dell'utente
-    const userRoles = interaction.member.roles.cache;
-    let customRole = userRoles.find(role =>
-      role.name.includes(interaction.user.username) ||
-      role.name.includes('custom') ||
-      role.position < interaction.guild.roles.highest.position - 5
-    );
-
-    if (!customRole) {
-      return await interaction.reply({
-        content: '❌ Non hai un ruolo personalizzabile!',
-        ephemeral: true
-      });
-    }
-
     try {
+      // Carica il file roles.json
+      const rolesData = JSON.parse(fs.readFileSync('./data/roles.json', 'utf8'));
+      
+      // Trova l'ID del ruolo personalizzato dell'utente
+      const userRoleId = rolesData[interaction.user.id];
+      
+      if (!userRoleId) {
+        return await interaction.reply({
+          content: '❌ Non hai un ruolo personalizzabile! Contatta uno staff.',
+          ephemeral: true
+        });
+      }
+
+      // Trova il ruolo nel server
+      const customRole = interaction.guild.roles.cache.get(userRoleId);
+      
+      if (!customRole) {
+        return await interaction.reply({
+          content: '❌ Il tuo ruolo personalizzato non è stato trovato nel server!',
+          ephemeral: true
+        });
+      }
+
       const updateData = {};
       if (nome) updateData.name = nome;
       if (colore) {
@@ -56,7 +66,8 @@ module.exports = {
       }
 
       await customRole.edit(updateData);
-      await interaction.reply(`✅ Ruolo aggiornato con successo!`);
+      await interaction.reply(`✅ Ruolo "${customRole.name}" aggiornato con successo!`);
+      
     } catch (error) {
       console.error('Errore customize:', error);
       await interaction.reply({

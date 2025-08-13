@@ -101,14 +101,21 @@ module.exports = {
 
         // Notifica gli staff se configurati
         if (staffConfig.staffRoleIds && staffConfig.staffRoleIds.length > 0) {
-          const staffMentions = staffConfig.staffRoleIds
-            .map(roleId => `<@&${roleId}>`)
-            .join(' ');
+          // Filtra solo gli ID validi (che esistono nel server)
+          const validStaffRoles = staffConfig.staffRoleIds.filter(roleId => 
+            interaction.guild.roles.cache.get(roleId)
+          );
           
-          await ticketChannel.send({
-            content: `🔔 ${staffMentions} - Nuovo ticket aperto da <@${userId}>`,
-            allowedMentions: { roles: staffConfig.staffRoleIds }
-          });
+          if (validStaffRoles.length > 0) {
+            const staffMentions = validStaffRoles
+              .map(roleId => `<@&${roleId}>`)
+              .join(' ');
+            
+            await ticketChannel.send({
+              content: `🔔 ${staffMentions} - Nuovo ticket aperto da <@${userId}>`,
+              allowedMentions: { roles: validStaffRoles }
+            });
+          }
         }
 
         await interaction.reply({
